@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PowerCheck - Extreme Routine</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --preto: #000; --card: #121212; --laranja: #ff6b00; --branco: #fff; }
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Poppins', sans-serif; }
+        body { background: var(--preto); color: var(--branco); overflow-x: hidden; }
+        
+        header { 
+            background: var(--card); padding: 20px; border-bottom: 2px solid var(--laranja); 
+            display: flex; justify-content: space-between; position: sticky; top:0; z-index:10; 
+        }
+        nav button { background:none; border:none; color:white; padding:10px; cursor:pointer; font-weight:600; font-size: 0.8rem; }
+        nav button.active { color: var(--laranja); border-bottom: 2px solid var(--laranja); }
+        
+        .container { padding: 20px; max-width: 600px; margin: 0 auto; }
+        .day-card { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 20px; border-left: 5px solid var(--laranja); box-shadow: 0 5px 15px rgba(0,0,0,0.5); }
+        
+        .item-row { display: flex; justify-content: space-between; align-items: center; background: #1a1a1a; padding: 10px; margin: 8px 0; border-radius: 6px; gap: 10px; }
+        .item-row.done span { opacity: 0.4; text-decoration: line-through; }
+        
+        .actions { display: flex; gap: 8px; align-items: center; }
+        .btn-icon { background: none; border: none; cursor: pointer; font-size: 1rem; opacity: 0.7; transition: 0.3s; }
+        .btn-icon:hover { opacity: 1; transform: scale(1.2); }
+
+        input { background: #1a1a1a; border: 1px solid #333; color: white; padding: 12px; border-radius: 8px; width: 100%; margin-bottom: 10px; outline: none; }
+        input:focus { border-color: var(--laranja); }
+        
+        .btn-add { background: var(--laranja); color: black; border: none; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; transition: 0.3s; }
+        
+        #login-screen { height: 100vh; display: flex; justify-content: center; align-items: center; background: radial-gradient(circle, #1a1a1a 0%, #000 100%); }
+        #main-app { display: none; }
+        .section-title { color: var(--laranja); font-size: 1.2rem; margin-bottom: 15px; font-weight: 800; text-transform: uppercase; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div style="background:var(--card); padding:40px; border-radius:20px; border:1px solid var(--laranja); width:90%; max-width:350px; text-align:center;">
+            <h2 style="color:var(--laranja); font-size: 2rem; font-weight: 800;">POWER LOGIN</h2>
+            <input type="email" id="email" placeholder="Seu Email">
+            <input type="password" id="pass" placeholder="Sua Senha">
+            <button class="btn-add" id="btnLogin">ENTRAR / CADASTRAR</button>
+        </div>
+    </div>
+
+    <div id="main-app">
+        <header>
+            <div style="font-weight:800; font-size: 1.2rem;">POWER<span style="color:var(--laranja)">CHECK</span></div>
+            <nav>
+                <button onclick="showTab('treinos')" id="btn-treinos" class="active">TREINOS</button>
+                <button onclick="showTab('diario')" id="btn-diario">DIA A DIA</button>
+                <button onclick="showTab('analise')" id="btn-analise">ANÁLISE</button>
+            </nav>
+        </header>
+
+        <div class="container">
+            <div id="view-treinos">
+                <h2 class="section-title">Treinos da Semana</h2>
+                <input type="text" id="in-treino" placeholder="Ex: Segunda - Quadríceps">
+                <button class="btn-add" id="btnAddTreino">+ Criar Dia de Treino</button>
+                <div id="list-treinos" style="margin-top:20px"></div>
+            </div>
+
+            <div id="view-diario" style="display:none">
+                <h2 class="section-title">Minha Rotina</h2>
+                <input type="text" id="in-diario" placeholder="Ex: Segunda-feira">
+                <button class="btn-add" id="btnAddDiario">+ Criar Dia na Rotina</button>
+                <div id="list-diario" style="margin-top:20px"></div>
+            </div>
+
+            <div id="view-analise" style="display:none">
+                <h2 class="section-title">Feedback Semanal</h2>
+                <div id="report" style="background:#111; padding:25px; border-radius:12px; border:1px solid var(--laranja); line-height: 1.6;">Aguardando dados...</div>
+                <button class="btn-add" id="btnRelatorio" style="margin-top:20px">GERAR ANÁLISE COMPLETA</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDMNuMDY9lLQj95hFsz9_tuV-a-W-dgsQw",
+            authDomain: "powercheck-88e6a.firebaseapp.com",
+            projectId: "powercheck-88e6a",
+            storageBucket: "powercheck-88e6a.firebasestorage.app",
+            messagingSenderId: "658580577664",
+            appId: "1:658580577664:web:25acb49b7ef6b57c56f565",
+            measurementId: "G-T06JBCJP91"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        let currentUser = null;
+        let userData = { treinos: [], diario: [] };
+
+        document.getElementById('btnLogin').onclick = async () => {
+            const email = document.getElementById('email').value;
+            const pass = document.getElementById('pass').value;
+            if(!email || !pass) return alert("Preencha os campos!");
+            try { await signInWithEmailAndPassword(auth, email, pass); } 
+            catch (e) { try { await createUserWithEmailAndPassword(auth, email, pass); } catch(err) { alert("Erro: " + err.message); } }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('main-app').style.display = 'block';
+                onSnapshot(doc(db, "users", currentUser.uid), (snap) => { if (snap.exists()) { userData = snap.data(); render(); } });
+            }
+        });
+
+        async function saveData() { if(currentUser) await setDoc(doc(db, "users", currentUser.uid), userData); }
+
+        window.showTab = (tab) => {
+            ['treinos', 'diario', 'analise'].forEach(t => document.getElementById('view-'+t).style.display = t === tab ? 'block' : 'none');
+            document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.id === 'btn-'+tab));
+        };
+
+        window.addCard = async (tipo) => {
+            const input = document.getElementById(tipo === 'treinos' ? 'in-treino' : 'in-diario');
+            if(!input.value) return;
+            if(!userData[tipo]) userData[tipo] = [];
+            userData[tipo].push({ id: Date.now(), titulo: input.value, itens: [] });
+            input.value = ''; await saveData();
+        };
+
+        window.addItem = async (tipo, cardId) => {
+            const nome = prompt("Nome do exercício/tarefa:");
+            if(!nome) return;
+            const card = userData[tipo].find(c => c.id === cardId);
+            card.itens.push({ id: Date.now(), nome, feito: false });
+            await saveData();
+        };
+
+        window.toggleItem = async (tipo, cardId, itemId) => {
+            const card = userData[tipo].find(c => c.id === cardId);
+            const item = card.itens.find(i => i.id === itemId);
+            item.feito = !item.feito; await saveData();
+        };
+
+        // NOVA FUNÇÃO: EDITAR APENAS O ITEM
+        window.editItem = async (tipo, cardId, itemId) => {
+            const card = userData[tipo].find(c => c.id === cardId);
+            const item = card.itens.find(i => i.id === itemId);
+            const novoNome = prompt("Editar nome:", item.nome);
+            if(novoNome) { item.nome = novoNome; await saveData(); }
+        };
+
+        // NOVA FUNÇÃO: APAGAR APENAS O ITEM
+        window.deleteItem = async (tipo, cardId, itemId) => {
+            if(confirm("Apagar este exercício?")) {
+                const card = userData[tipo].find(c => c.id === cardId);
+                card.itens = card.itens.filter(i => i.id !== itemId);
+                await saveData();
+            }
+        };
+
+        window.deleteCard = async (tipo, id) => {
+            if(confirm("Apagar o dia inteiro?")) {
+                userData[tipo] = userData[tipo].filter(c => c.id !== id);
+                await saveData();
+            }
+        };
+
+        function render() {
+            ['treinos', 'diario'].forEach(tipo => {
+                const list = document.getElementById('list-' + tipo);
+                list.innerHTML = (userData[tipo] || []).map(card => `
+                    <div class="day-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                            <h3 style="color:var(--laranja); font-weight:800;">${card.titulo}</h3>
+                            <button onclick="deleteCard('${tipo}', ${card.id})" style="background:none; border:none; cursor:pointer; color:#ff4444;">🗑️</button>
+                        </div>
+                        ${card.itens.map(it => `
+                            <div class="item-row ${it.feito ? 'done' : ''}">
+                                <div style="display:flex; align-items:center; gap:10px; flex:1">
+                                    <input type="checkbox" ${it.feito ? 'checked' : ''} onclick="toggleItem('${tipo}', ${card.id}, ${it.id})" style="width:20px; height:20px; accent-color:var(--laranja); cursor:pointer">
+                                    <span>${it.nome}</span>
+                                </div>
+                                <div class="actions">
+                                    <button class="btn-icon" onclick="editItem('${tipo}', ${card.id}, ${it.id})">✏️</button>
+                                    <button class="btn-icon" onclick="deleteItem('${tipo}', ${card.id}, ${it.id})">❌</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                        <button class="btn-add" style="font-size:11px; padding:6px; margin-top:10px; background:#222; color:var(--laranja); border:1px solid #444;" onclick="addItem('${tipo}', ${card.id})">+ Adicionar Item</button>
+                    </div>
+                `).join('');
+            });
+        }
+
+        document.getElementById('btnAddTreino').onclick = () => addCard('treinos');
+        document.getElementById('btnAddDiario').onclick = () => addCard('diario');
+        document.getElementById('btnRelatorio').onclick = () => {
+            let total = 0, feitos = 0;
+            [...(userData.treinos || []), ...(userData.diario || [])].forEach(c => c.itens.forEach(i => { total++; if(i.feito) feitos++; }));
+            const pct = total > 0 ? Math.round((feitos/total)*100) : 0;
+            document.getElementById('report').innerHTML = `<h3>Sua Produtividade: ${pct}%</h3><br>${pct === 100 ? "🔥 Perfeito!" : "⚠️ Foco no que restou!"}`;
+        };
+    </script>
+</body>
+</html>
